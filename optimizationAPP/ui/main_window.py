@@ -1,5 +1,7 @@
 """
-main_window.py — GRAPHICS-FIRST STUDIO LAYOUT (wide control panel)
+Головне вікно з акцентом на чистій темній темі та простому розміщенні:
+    - зліва: компактна панель керування;
+    - справа: карусель графіків над таблицею ітерацій.
 """
 
 from __future__ import annotations
@@ -8,7 +10,7 @@ from typing import Optional
 import numpy as np
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QPixmap
+from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -17,6 +19,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QStatusBar,
     QLabel,
+    QSplitter,
 )
 
 from core.iteration_result import IterationResult
@@ -29,10 +32,9 @@ from ui.styles import apply_label_muted, MARGIN, SPACING
 
 class MainWindow(QMainWindow):
     """
-    Головне вікно GUI оптимізатора в "Studio Mode":
-        - зліва: широка панель керування + картинка;
-        - по центру: великий PlotView (f(k) + contour);
-        - справа: таблиця ітерацій + статистика.
+    Головне вікно GUI оптимізатора:
+        - зліва: компактна панель керування;
+        - справа: графіки (один за раз у каруселі) та таблиця ітерацій.
     """
 
     optimizationRequested = pyqtSignal(OptimizationConfig)
@@ -40,9 +42,8 @@ class MainWindow(QMainWindow):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
 
-        self.setWindowTitle("Мінімізація функцій — Studio Mode")
-        # Трохи ширше загальне вікно
-        self.resize(1650, 900)
+        self.setWindowTitle("Мінімізація функцій")
+        self.resize(1400, 880)
 
         self._create_actions()
         self._create_menu()
@@ -71,15 +72,6 @@ class MainWindow(QMainWindow):
     # CONTENT LAYOUT
     # ----------------------------------------------------------------------
     def _create_content(self) -> None:
-        """
-        Компоновка:
-
-         +--------------------------------------------------------------+
-         |                         MENU BAR                             |
-         +--------------------------------------------------------------+
-         |   LEFT (wide controls)   |  CENTER (plot)  |  RIGHT (table)  |
-         +--------------------------------------------------------------+
-        """
         central = QWidget(self)
         self.setCentralWidget(central)
 
@@ -87,19 +79,12 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         root.setSpacing(SPACING)
 
-        # LEFT PANEL – controls + image (широкий)
         left_panel = self._build_left_panel()
-        # CENTER – main graphics area (one big PlotView)
-        center_panel = self._build_center_panel()
-        # RIGHT – table + stats
         right_panel = self._build_right_panel()
 
-        # Пропорції: лівий 3, центр 5, правий 2
-        root.addWidget(left_panel, stretch=3)
-        root.addWidget(center_panel, stretch=5)
-        root.addWidget(right_panel, stretch=2)
+        root.addWidget(left_panel, stretch=2)
+        root.addWidget(right_panel, stretch=5)
 
-        # Початковий ресет статистики
         self.update_run_stats(None, None)
 
     # ------------------------------------------------------------------
@@ -107,8 +92,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def _build_left_panel(self) -> QWidget:
         widget = QWidget(self)
-        # Мінімальна ширина — щоб комбобокси / поля не ламалися
-        widget.setMinimumWidth(430)
+        widget.setMinimumWidth(360)
 
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -116,57 +100,43 @@ class MainWindow(QMainWindow):
 
         self.control_panel = ControlPanelWidget(widget)
         layout.addWidget(self.control_panel)
-
-        # Картинка під панеллю керування (необов'язкова)
-        self.left_image = QLabel(widget)
-        self.left_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        pix = QPixmap("images/bg_main.png")
-        if not pix.isNull():
-            # Трошки ширше, бо панель тепер ширша
-            self.left_image.setPixmap(
-                pix.scaledToWidth(640, Qt.TransformationMode.SmoothTransformation)
-            )
-        else:
-        #    self.left_image.hide()
-            self.left_image.hide()
-
-        layout.addWidget(self.left_image)
         layout.addStretch()
 
         return widget
 
     # ------------------------------------------------------------------
-    # CENTER GRAPHICS AREA — один великий PlotView
-    # ------------------------------------------------------------------
-    def _build_center_panel(self) -> QWidget:
-        widget = QWidget(self)
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(SPACING)
-
-        # Один PlotView, який використовується і для contour, і для f(k)
-        self.plot_view = PlotView(widget)
-        layout.addWidget(self.plot_view, stretch=1)
-
-        return widget
-
-    # ------------------------------------------------------------------
-    # RIGHT PANEL – table + stats
+    # RIGHT PANEL – графіки + таблиця
     # ------------------------------------------------------------------
     def _build_right_panel(self) -> QWidget:
         widget = QWidget(self)
-        # Мінімальна ширина, але не жорсткий fixed
-        widget.setMinimumWidth(320)
+        widget.setMinimumWidth(760)
 
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING)
 
-        self.iterations_table = IterationsTableWidget(widget)
-        layout.addWidget(self.iterations_table, stretch=1)
+        splitter = QSplitter(Qt.Orientation.Vertical, widget)
+        splitter.setHandleWidth(6)
 
-        layout.addLayout(self._build_stats_row())
+        # Верх: карусель графіків
+        self.plot_view = PlotView(widget)
+        splitter.addWidget(self.plot_view)
+
+        # Низ: таблиця + статистика
+        bottom = QWidget(widget)
+        bottom_layout = QVBoxLayout(bottom)
+        bottom_layout.setContentsMargins(0, 0, 0, 0)
+        bottom_layout.setSpacing(SPACING)
+
+        self.iterations_table = IterationsTableWidget(bottom)
+        bottom_layout.addWidget(self.iterations_table)
+        bottom_layout.addLayout(self._build_stats_row())
+
+        splitter.addWidget(bottom)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+
+        layout.addWidget(splitter)
 
         return widget
 

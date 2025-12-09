@@ -87,7 +87,7 @@ class ControlPanelWidget(QWidget):
         self._connect_signals()
 
     # ------------------------------------------------------------------
-    # Побудова UI (спрощена, без зайвих "коробок")
+    # Побудова UI
     # ------------------------------------------------------------------
 
     def _build_ui(self) -> None:
@@ -107,14 +107,8 @@ class ControlPanelWidget(QWidget):
         problem_layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         problem_layout.setSpacing(SPACING)
 
-        # Ряд: Функція
-        func_row = QHBoxLayout()
-        func_row.setSpacing(SPACING)
-
         lbl_func = QLabel("Функція:", self.problem_group)
-        lbl_func.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        lbl_func.setMinimumWidth(70)
-
+        lbl_func.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.combo_function = QComboBox(self.problem_group)
         self.combo_function.addItems(
             [
@@ -128,20 +122,12 @@ class ControlPanelWidget(QWidget):
                 "f₈(x₁, x₂) = (x₁ − 4)² + (x₂ − 4)²",
             ]
         )
-        self.combo_function.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
 
-        func_row.addWidget(lbl_func)
-        func_row.addWidget(self.combo_function, stretch=1)
-
-        # Ряд: x0 = (x1, x2)
         x_row = QHBoxLayout()
         x_row.setSpacing(SPACING)
 
         lbl_x0 = QLabel("x₀:", self.problem_group)
-        lbl_x0.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        lbl_x0.setMinimumWidth(70)
+        lbl_x0.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
         self.input_x1 = QDoubleSpinBox(self.problem_group)
         self.input_x1.setRange(-1e6, 1e6)
@@ -154,35 +140,30 @@ class ControlPanelWidget(QWidget):
         self.input_x2.setValue(0.0)
 
         x_row.addWidget(lbl_x0)
-        x_row.addWidget(QLabel("x1:", self.problem_group))
+        x_row.addWidget(QLabel("x₁:", self.problem_group))
         x_row.addWidget(self.input_x1)
         x_row.addSpacing(SPACING)
-        x_row.addWidget(QLabel("x2:", self.problem_group))
+        x_row.addWidget(QLabel("x₂:", self.problem_group))
         x_row.addWidget(self.input_x2)
 
-        problem_layout.addLayout(func_row)
+        problem_layout.addWidget(lbl_func)
+        problem_layout.addWidget(self.combo_function)
         problem_layout.addLayout(x_row)
 
         main_layout.addWidget(self.problem_group)
 
         # ------------------------------------------------------------------
-        # Блок 2. Метод і параметри
+        # Блок 2. Метод оптимізації
         # ------------------------------------------------------------------
-        self.method_group = QGroupBox("Метод оптимізації та параметри", self)
+        self.method_group = QGroupBox("Метод оптимізації", self)
         apply_groupbox_flat_style(self.method_group)
 
         method_layout = QVBoxLayout(self.method_group)
         method_layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         method_layout.setSpacing(SPACING)
 
-        # Ряд: метод
-        method_row = QHBoxLayout()
-        method_row.setSpacing(SPACING)
-
         lbl_method = QLabel("Метод:", self.method_group)
-        lbl_method.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        lbl_method.setMinimumWidth(70)
-
+        lbl_method.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.combo_method = QComboBox(self.method_group)
         self.combo_method.addItems(
             [
@@ -195,17 +176,8 @@ class ControlPanelWidget(QWidget):
             ]
         )
 
-        method_row.addWidget(lbl_method)
-        method_row.addWidget(self.combo_method, stretch=1)
-
-        # Ряд: лінійний пошук
-        ls_row = QHBoxLayout()
-        ls_row.setSpacing(SPACING)
-
         lbl_ls = QLabel("Line search:", self.method_group)
-        lbl_ls.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        lbl_ls.setMinimumWidth(70)
-
+        lbl_ls.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.combo_line_search = QComboBox(self.method_group)
         self.combo_line_search.addItems(
             [
@@ -217,41 +189,51 @@ class ControlPanelWidget(QWidget):
             ]
         )
 
-        ls_row.addWidget(lbl_ls)
-        ls_row.addWidget(self.combo_line_search, stretch=1)
-
-        # Ряд: eps і max_iter в один ряд
-        params_row = QHBoxLayout()
-        params_row.setSpacing(SPACING)
-
-        self.input_eps = QDoubleSpinBox(self.method_group)
-        self.input_eps.setRange(1e-15, 1e3)
-        self.input_eps.setDecimals(10)
-        self.input_eps.setValue(1e-6)
-
-        self.input_max_iter = QSpinBox(self.method_group)
-        self.input_max_iter.setRange(1, 10000)
-        self.input_max_iter.setValue(300)
-
-        params_row.addWidget(QLabel("eps:", self.method_group))
-        params_row.addWidget(self.input_eps)
-        params_row.addSpacing(SPACING * 2)
-        params_row.addWidget(QLabel("max_iter:", self.method_group))
-        params_row.addWidget(self.input_max_iter)
-        params_row.addStretch(1)
-
-        # Чекбокс "запустити всі"
         self.check_run_all = QCheckBox(
             "Запустити всі методи для обраної функції",
             self.method_group,
         )
 
-        method_layout.addLayout(method_row)
-        method_layout.addLayout(ls_row)
-        method_layout.addLayout(params_row)
+        method_layout.addWidget(lbl_method)
+        method_layout.addWidget(self.combo_method)
+        method_layout.addWidget(lbl_ls)
+        method_layout.addWidget(self.combo_line_search)
         method_layout.addWidget(self.check_run_all)
 
         main_layout.addWidget(self.method_group)
+
+        # ------------------------------------------------------------------
+        # Блок 3. Параметри точності та ітерацій
+        # ------------------------------------------------------------------
+        self.params_group = QGroupBox("Параметри точності та ітерацій", self)
+        apply_groupbox_flat_style(self.params_group)
+
+        params_layout = QVBoxLayout(self.params_group)
+        params_layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        params_layout.setSpacing(SPACING)
+
+        params_row = QHBoxLayout()
+        params_row.setSpacing(SPACING)
+
+        self.input_eps = QDoubleSpinBox(self.params_group)
+        self.input_eps.setRange(1e-15, 1e3)
+        self.input_eps.setDecimals(10)
+        self.input_eps.setValue(1e-6)
+
+        self.input_max_iter = QSpinBox(self.params_group)
+        self.input_max_iter.setRange(1, 10000)
+        self.input_max_iter.setValue(300)
+
+        params_row.addWidget(QLabel("eps:", self.params_group))
+        params_row.addWidget(self.input_eps)
+        params_row.addSpacing(SPACING * 2)
+        params_row.addWidget(QLabel("max_iter:", self.params_group))
+        params_row.addWidget(self.input_max_iter)
+        params_row.addStretch(1)
+
+        params_layout.addLayout(params_row)
+
+        main_layout.addWidget(self.params_group)
 
         # ------------------------------------------------------------------
         # Нижній ряд кнопок
