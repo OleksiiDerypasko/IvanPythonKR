@@ -1,21 +1,13 @@
 """
-plot_view.py
+Віджет для відображення графіків процесу мінімізації в компактному темному стилі.
 
-Віджет для відображення графіків процесу мінімізації:
+Показує один графік за раз у вигляді каруселі:
+    - поверхня f(x1, x2) + траєкторія;
+    - графік f(k);
+    - контурні лінії + траєкторія.
 
-    - Графік f(k): значення цільової функції від номера ітерації.
-    - Contour plot цільової функції у просторі (x1, x2) з накладеною
-      траєкторією оптимізації.
-    - 3D-графік поверхні f(x1, x2) з накладеною траєкторією.
-
-Нова компоновка (за важливістю):
-
-    [ 3D SURFACE (найбільший, вся ліва частина) |  f(k)    (маленький зверху) ]
-    [                                           |  CONTOUR (середній знизу)   ]
-
-Стилізація під кіберпанк: темний фон, неонові лінії, «голографічний» вигляд.
-
-Використовується в MainWindow як центральний графічний блок.
+Публічні методи залишаються сумісними з попередньою версією:
+    show_placeholder(), plot_fk(...), plot_contour_trajectory(...)
 """
 
 from __future__ import annotations
@@ -23,224 +15,208 @@ from __future__ import annotations
 from typing import Callable, List, Optional
 
 import numpy as np
-from PyQt6.QtWidgets import QWidget, QVBoxLayout
+from PyQt6.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QPushButton,
+    QLabel,
+    QStackedWidget,
+    QComboBox,
+)
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 
 from core.iteration_result import IterationResult
-from .styles import MARGIN, SPACING, apply_card_style
+from .styles import MARGIN, SPACING, apply_card_style, PALETTE
+
+_CANVAS_BG = PALETTE.surface_alt
+_ACCENT = PALETTE.accent
+_TEXT = PALETTE.text_main
+_MUTED = PALETTE.text_muted
 
 
-# Кольори кіберпанк-теми (темний фон + неонові акценти)
-_BG_COLOR = "#050714"
-_PANEL_BORDER = "#22d3ee"   # яскравий бірюзовий
-_TEXT_MAIN = "#e0f2fe"      # світлий текст
-_TEXT_MUTED = "#64748b"     # приглушений
-_ACCENT_1 = "#22c55e"       # неоново-зелений
-_ACCENT_2 = "#e879f9"       # рожево-фіолетовий
-_ACCENT_3 = "#0ea5e9"       # синій/бірюзовий
+class PlotPage:
+    def __init__(self, figure: Figure, canvas: FigureCanvas, axes):
+        self.figure = figure
+        self.canvas = canvas
+        self.axes = axes
 
 
 class PlotView(QWidget):
-    """
-    Віджет, що інкапсулює Matplotlib-графік з трьома зонами в кіберпанк-стилі:
-
-        - великий 3D-графік поверхні f(x1, x2) + траєкторія;
-        - contour plot + траєкторія (праворуч знизу);
-        - маленький графік f(k) (праворуч зверху).
-    """
-
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("plotView")
+        self.pages_order = ["surface", "fk", "contour"]
+        self.pages: dict[str, PlotPage] = {}
         self._build_ui()
 
     # ------------------------------------------------------------------
-    # Побудова UI
+    # UI
     # ------------------------------------------------------------------
-
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(SPACING)
 
-        # Базова "картка" + свій кіберпанк-стиль
         apply_card_style(self)
-        self.setStyleSheet(
-            """
-            #plotView {
-                background-color: %s;
-                border: 1px solid %s;
-                border-radius: 8px;
-            }
-            """
-            % (_BG_COLOR, _PANEL_BORDER)
-        )
 
-        # Темна фігура для matplotlib
-        self.figure = Figure(figsize=(7, 6), facecolor=_BG_COLOR)
-        self.canvas = FigureCanvas(self.figure)
-        self.canvas.setStyleSheet("background-color: transparent;")
+        # Навігація між графіками
+        nav = QHBoxLayout()
+        nav.setSpacing(SPACING)
+        nav.setContentsMargins(0, 0, 0, 0)
 
-        # GridSpec з пріоритетом 3D-графіку
-        gs = self.figure.add_gridspec(
-            2,
-            2,
-            width_ratios=[1.7, 1.0],   # ліва частина (3D) більша
-            height_ratios=[0.6, 1.4],  # нижній ряд вищий за верхній
-        )
+        nav.addWidget(QLabel("Графік:", self))
 
-        # 3D surface — обидва рядки зліва
-        self.ax_surface = self.figure.add_subplot(gs[:, 0], projection="3d")
+        self.combo_mode = QComboBox(self)
+        self.combo_mode.addItems([
+            "Поверхня f(x₁, x₂)",
+            "Графік f(k)",
+            "Рівні та траєкторія",
+        ])
+        self.combo_mode.currentIndexChanged.connect(self._on_combo_changed)
+        nav.addWidget(self.combo_mode, stretch=1)
 
-        # f(k) — маленький зверху праворуч
-        self.ax_fk = self.figure.add_subplot(gs[0, 1])
+        self.btn_prev = QPushButton("◀")
+        self.btn_next = QPushButton("▶")
+        for btn in (self.btn_prev, self.btn_next):
+            btn.setFixedWidth(34)
+        self.btn_prev.clicked.connect(self._on_prev)
+        self.btn_next.clicked.connect(self._on_next)
 
-        # contour — праворуч знизу
-        self.ax_contour = self.figure.add_subplot(gs[1, 1])
+        nav.addWidget(self.btn_prev)
+        nav.addWidget(self.btn_next)
 
-        # Застосовуємо кіберпанк-стиль до всіх осей
-        self._apply_cyberpunk_style_all()
+        layout.addLayout(nav)
 
-        self.figure.tight_layout(pad=2.0)
-        layout.addWidget(self.canvas)
+        # Стек полотен
+        self.stacked = QStackedWidget(self)
+        layout.addWidget(self.stacked, stretch=1)
 
-        # Початковий плейсхолдер
+        self._create_pages()
         self.show_placeholder()
+
+    def _create_pages(self) -> None:
+        self.pages["surface"] = self._create_page(projection="3d")
+        self.pages["fk"] = self._create_page()
+        self.pages["contour"] = self._create_page()
+
+        for key in self.pages_order:
+            self.stacked.addWidget(self.pages[key].canvas)
+
+    def _create_page(self, projection: Optional[str] = None) -> PlotPage:
+        figure = Figure(facecolor=_CANVAS_BG)
+        if projection == "3d":
+            ax = figure.add_subplot(111, projection="3d")
+        else:
+            ax = figure.add_subplot(111)
+        canvas = FigureCanvas(figure)
+        canvas.setStyleSheet("background-color: transparent;")
+        return PlotPage(figure, canvas, ax)
+
+    # ------------------------------------------------------------------
+    # Навігація
+    # ------------------------------------------------------------------
+    def _on_combo_changed(self, index: int) -> None:
+        self.stacked.setCurrentIndex(index)
+
+    def _on_prev(self) -> None:
+        idx = (self.stacked.currentIndex() - 1) % len(self.pages_order)
+        self.stacked.setCurrentIndex(idx)
+        self.combo_mode.setCurrentIndex(idx)
+
+    def _on_next(self) -> None:
+        idx = (self.stacked.currentIndex() + 1) % len(self.pages_order)
+        self.stacked.setCurrentIndex(idx)
+        self.combo_mode.setCurrentIndex(idx)
+
+    def _set_page(self, key: str) -> None:
+        idx = self.pages_order.index(key)
+        self.stacked.setCurrentIndex(idx)
+        self.combo_mode.setCurrentIndex(idx)
 
     # ------------------------------------------------------------------
     # Стилізація
     # ------------------------------------------------------------------
-
     def _style_2d_axes(self, ax) -> None:
-        ax.set_facecolor("#020617")
-        ax.tick_params(colors=_TEXT_MUTED, which="both", labelsize=8)
+        ax.set_facecolor(_CANVAS_BG)
+        ax.tick_params(colors=_MUTED, labelsize=9)
         for spine in ax.spines.values():
-            spine.set_color(_PANEL_BORDER)
+            spine.set_color(PALETTE.border)
             spine.set_linewidth(0.8)
-        ax.grid(
-            True,
-            color="#1f2937",
-            linestyle="--",
-            linewidth=0.6,
-            alpha=0.7,
-        )
-        ax.xaxis.label.set_color(_TEXT_MAIN)
-        ax.yaxis.label.set_color(_TEXT_MAIN)
-        ax.title.set_color(_ACCENT_2)
-        ax.title.set_fontsize(10)
+        ax.grid(True, color=PALETTE.border, linestyle="--", linewidth=0.5, alpha=0.6)
+        ax.title.set_color(_TEXT)
+        ax.xaxis.label.set_color(_TEXT)
+        ax.yaxis.label.set_color(_TEXT)
 
     def _style_3d_axes(self, ax) -> None:
-        ax.set_facecolor("#020617")
-        ax.tick_params(colors=_TEXT_MUTED, which="both", labelsize=7)
+        ax.set_facecolor(_CANVAS_BG)
+        ax.tick_params(colors=_MUTED, labelsize=8)
+        ax.xaxis.label.set_color(_TEXT)
+        ax.yaxis.label.set_color(_TEXT)
+        ax.zaxis.label.set_color(_TEXT)
+        ax.title.set_color(_TEXT)
 
-        # Осьові підписи / колір
-        ax.xaxis.label.set_color(_TEXT_MAIN)
-        ax.yaxis.label.set_color(_TEXT_MAIN)
-        ax.zaxis.label.set_color(_TEXT_MAIN)
-
-        ax.title.set_color(_ACCENT_1)
-        ax.title.set_fontsize(10)
-
-    def _apply_cyberpunk_style_all(self) -> None:
-        self._style_3d_axes(self.ax_surface)
-        self._style_2d_axes(self.ax_fk)
-        self._style_2d_axes(self.ax_contour)
-
-    def _clear_all_axes(self) -> None:
-        self.ax_fk.clear()
-        self.ax_contour.clear()
-        self.ax_surface.clear()
-
-    def _redraw(self) -> None:
-        self.figure.tight_layout(pad=2.0)
-        self.canvas.draw_idle()
+    def _redraw(self, key: str) -> None:
+        page = self.pages[key]
+        page.figure.tight_layout()
+        page.canvas.draw_idle()
 
     # ------------------------------------------------------------------
     # Публічні методи
     # ------------------------------------------------------------------
-
     def show_placeholder(self) -> None:
-        """
-        Показати простий плейсхолдер замість поточних графіків.
-        Очищає всі осі та виводить текст в осі f(k).
-        """
-        self._clear_all_axes()
-        self._apply_cyberpunk_style_all()
-
-        self.ax_fk.text(
-            0.5,
-            0.5,
-            "Графіки процесу мінімізації\nз'являться після запуску",
-            ha="center",
-            va="center",
-            transform=self.ax_fk.transAxes,
-            color=_ACCENT_3,
-            fontsize=10,
-        )
-        self.ax_fk.set_xticks([])
-        self.ax_fk.set_yticks([])
-        self.ax_fk.set_title("")
-
-        self.ax_contour.set_xticks([])
-        self.ax_contour.set_yticks([])
-        self.ax_contour.set_title("")
-
-        self.ax_surface.set_xticks([])
-        self.ax_surface.set_yticks([])
-        self.ax_surface.set_zticks([])
-        self.ax_surface.set_title("")
-
-        self._redraw()
+        messages = {
+            "surface": "Графік поверхні з'явиться після запуску",
+            "fk": "Графік f(k) з'явиться після запуску",
+            "contour": "Контурні лінії з'являться після запуску",
+        }
+        for key, msg in messages.items():
+            page = self.pages[key]
+            ax = page.axes
+            ax.clear()
+            if key == "surface":
+                self._style_3d_axes(ax)
+                ax.text(0.5, 0.5, 0.5, msg, ha="center", va="center", color=_MUTED)
+            else:
+                self._style_2d_axes(ax)
+                ax.text(0.5, 0.5, msg, ha="center", va="center", transform=ax.transAxes, color=_MUTED)
+            page.canvas.draw_idle()
 
     def plot_fk(self, iterations: List[IterationResult]) -> None:
-        """
-        Побудувати графік f(k) (верхній правий).
-
-        Якщо iterations порожній — показує плейсхолдер.
-        """
         if not iterations:
             self.show_placeholder()
             return
 
-        self.ax_fk.clear()
-        self._style_2d_axes(self.ax_fk)
+        ax = self.pages["fk"].axes
+        ax.clear()
+        self._style_2d_axes(ax)
 
         ks = [it.index for it in iterations]
         fs = [float(it.f) for it in iterations]
 
-        self.ax_fk.plot(
-            ks,
-            fs,
-            marker="o",
-            linestyle="-",
-            linewidth=1.5,
-            markersize=4,
-            color=_ACCENT_3,
-        )
-        self.ax_fk.set_xlabel("k (номер ітерації)")
-        self.ax_fk.set_ylabel("f(xₖ)")
-        self.ax_fk.set_title("Графік f(k)")
+        ax.plot(ks, fs, marker="o", linestyle="-", linewidth=1.5, markersize=4, color=_ACCENT)
+        ax.set_xlabel("k (номер ітерації)")
+        ax.set_ylabel("f(xₖ)")
+        ax.set_title("Графік f(k)")
 
-        self._redraw()
+        self._redraw("fk")
+        self._set_page("fk")
 
     def plot_contour_trajectory(
         self,
         func: Callable[[np.ndarray], float],
         iterations: List[IterationResult],
-        levels: int = 20,
+        levels: int = 18,
         padding: float = 0.5,
-        grid_size: int = 100,
+        grid_size: int = 120,
     ) -> None:
-        """
-        Побудувати:
-            - contour plot в площині (x1, x2) + траєкторія (низ праворуч);
-            - 3D-поверхню f(x1, x2) + траєкторія (велика ліва частина).
-        """
-        self.ax_contour.clear()
-        self.ax_surface.clear()
+        contour_ax = self.pages["contour"].axes
+        surface_ax = self.pages["surface"].axes
+        contour_ax.clear()
+        surface_ax.clear()
 
         if not iterations:
             self.show_placeholder()
@@ -248,32 +224,15 @@ class PlotView(QWidget):
 
         xs = np.array([it.x for it in iterations], dtype=float)
         if xs.ndim != 2 or xs.shape[1] != 2:
-            # Фолбек для задач не в R²
-            self._style_2d_axes(self.ax_contour)
-            self._style_3d_axes(self.ax_surface)
-
-            self.ax_contour.text(
-                0.5,
-                0.5,
-                "Contour / поверхня доступні\nлише для задачі в R²",
-                ha="center",
-                va="center",
-                transform=self.ax_contour.transAxes,
-                color=_ACCENT_2,
-            )
-            self.ax_surface.text(
-                0.5,
-                0.5,
-                "Неможливо побудувати\n3D-поверхню",
-                ha="center",
-                va="center",
-                transform=self.ax_surface.transAxes,
-                color=_ACCENT_2,
-            )
-            self._redraw()
+            self._style_2d_axes(contour_ax)
+            self._style_3d_axes(surface_ax)
+            contour_ax.text(0.5, 0.5, "Contour доступний лише для задачі в R²", ha="center", va="center", transform=contour_ax.transAxes, color=_MUTED)
+            surface_ax.text(0.5, 0.5, 0.5, "Поверхню можна показати лише для R²", ha="center", va="center", color=_MUTED)
+            self._redraw("contour")
+            self._redraw("surface")
+            self._set_page("contour")
             return
 
-        # Область побудови: по траєкторії + невеликий запас
         x1_min, x1_max = xs[:, 0].min(), xs[:, 0].max()
         x2_min, x2_max = xs[:, 1].min(), xs[:, 1].max()
 
@@ -284,156 +243,51 @@ class PlotView(QWidget):
             x2_min -= 1.0
             x2_max += 1.0
 
-        x1_min -= padding
-        x1_max += padding
-        x2_min -= padding
-        x2_max += padding
-
-        x1_vals = np.linspace(x1_min, x1_max, grid_size)
-        x2_vals = np.linspace(x2_min, x2_max, grid_size)
+        x1_vals = np.linspace(x1_min - padding, x1_max + padding, grid_size)
+        x2_vals = np.linspace(x2_min - padding, x2_max + padding, grid_size)
         X1, X2 = np.meshgrid(x1_vals, x2_vals)
 
-        # Обчислюємо f на сітці
         Z = np.zeros_like(X1)
         for i in range(grid_size):
             for j in range(grid_size):
-                x_vec = np.array([X1[i, j], X2[i, j]], dtype=float)
-                Z[i, j] = func(x_vec)
+                Z[i, j] = func(np.array([X1[i, j], X2[i, j]], dtype=float))
 
-        # -------- Contour plot (праворуч знизу, середній) --------
-        self._style_2d_axes(self.ax_contour)
-        contour = self.ax_contour.contour(
+        x1_traj, x2_traj = xs[:, 0], xs[:, 1]
+
+        # Contour plot
+        self._style_2d_axes(contour_ax)
+        contour = contour_ax.contour(X1, X2, Z, levels=levels, colors=PALETTE.text_muted, linewidths=0.8)
+        contour_ax.contourf(X1, X2, Z, levels=levels, cmap="magma", alpha=0.45)
+
+        contour_ax.plot(x1_traj, x2_traj, marker="o", linestyle="-", linewidth=1.2, markersize=4, color=_ACCENT)
+        contour_ax.scatter(x1_traj[0], x2_traj[0], color=PALETTE.accent_alt, marker="s", s=50, zorder=5)
+        contour_ax.scatter(x1_traj[-1], x2_traj[-1], color=PALETTE.accent, marker="*", s=120, zorder=6)
+
+        contour_ax.set_xlabel("x₁")
+        contour_ax.set_ylabel("x₂")
+        contour_ax.set_title("Рівні функції та траєкторія")
+
+        # Surface plot
+        self._style_3d_axes(surface_ax)
+        surface_ax.plot_surface(
             X1,
             X2,
             Z,
-            levels=levels,
-            cmap="plasma",
-        )
-        self.ax_contour.clabel(
-            contour,
-            inline=True,
-            fontsize=7,
-            fmt="%.2f",
-            colors=_TEXT_MUTED,
-        )
-
-        x1_traj = xs[:, 0]
-        x2_traj = xs[:, 1]
-
-        # Траєкторія на contour
-        self.ax_contour.plot(
-            x1_traj,
-            x2_traj,
-            marker="o",
-            linestyle="-",
-            linewidth=1.4,
-            markersize=4,
-            color=_ACCENT_3,
-            label="Траєкторія",
-        )
-        self.ax_contour.scatter(
-            x1_traj[0],
-            x2_traj[0],
-            marker="s",
-            s=50,
-            color=_ACCENT_1,
-            label="Старт",
-            zorder=5,
-        )
-        self.ax_contour.scatter(
-            x1_traj[-1],
-            x2_traj[-1],
-            marker="*",
-            s=120,
-            color=_ACCENT_2,
-            label="Мінімум",
-            zorder=5,
-        )
-
-        self.ax_contour.set_xlabel("x₁")
-        self.ax_contour.set_ylabel("x₂")
-        self.ax_contour.set_title("Рівні функції та траєкторія")
-        self.ax_contour.legend(
-            loc="best",
-            fontsize=7,
-            facecolor="#020617",
-            edgecolor=_PANEL_BORDER,
-        )
-
-        # -------- 3D surface (ліва частина, найбільша) --------
-        self._style_3d_axes(self.ax_surface)
-
-        self.ax_surface.plot_surface(
-            X1,
-            X2,
-            Z,
-            rstride=1,
-            cstride=1,
-            cmap="plasma",
-            edgecolor="#020617",
+            rstride=2,
+            cstride=2,
+            cmap="magma",
             linewidth=0.2,
+            antialiased=True,
             alpha=0.9,
         )
 
         z_traj = np.array([func(x) for x in xs], dtype=float)
+        surface_ax.plot(x1_traj, x2_traj, z_traj, color=_ACCENT, marker="o", linewidth=2, markersize=5)
+        surface_ax.set_xlabel("x₁")
+        surface_ax.set_ylabel("x₂")
+        surface_ax.set_zlabel("f(x₁, x₂)")
+        surface_ax.set_title("Поверхня f(x₁, x₂) + траєкторія")
 
-        # Темний контур під лінією (аура), щоб не губилась на поверхні
-        self.ax_surface.plot(
-            x1_traj,
-            x2_traj,
-            z_traj,
-            color="#020617",
-            linewidth=4.0,
-            alpha=0.9,
-            zorder=9,
-        )
-
-        # Неонова лінія поверх
-        self.ax_surface.plot(
-            x1_traj,
-            x2_traj,
-            z_traj,
-            color=_ACCENT_1,
-            marker="o",
-            linestyle="-",
-            linewidth=2.2,
-            markersize=5,
-            markerfacecolor=_ACCENT_1,
-            markeredgecolor="#020617",
-            markeredgewidth=0.8,
-            zorder=10,
-            label="Траєкторія",
-        )
-
-        # Старт / фініш — яскраві маркери
-        self.ax_surface.scatter(
-            [x1_traj[0]],
-            [x2_traj[0]],
-            [z_traj[0]],
-            color=_ACCENT_1,
-            marker="s",
-            s=60,
-            edgecolor="#020617",
-            linewidths=1.0,
-            label="Старт",
-            zorder=11,
-        )
-        self.ax_surface.scatter(
-            [x1_traj[-1]],
-            [x2_traj[-1]],
-            [z_traj[-1]],
-            color=_ACCENT_2,
-            marker="*",
-            s=110,
-            edgecolor="#020617",
-            linewidths=1.0,
-            label="Мінімум",
-            zorder=12,
-        )
-
-        self.ax_surface.set_xlabel("x₁")
-        self.ax_surface.set_ylabel("x₂")
-        self.ax_surface.set_zlabel("f(x₁, x₂)")
-        self.ax_surface.set_title("Поверхня f(x₁, x₂) + траєкторія")
-
-        self._redraw()
+        self._redraw("contour")
+        self._redraw("surface")
+        self._set_page("contour")

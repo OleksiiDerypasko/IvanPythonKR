@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.iteration_result import IterationResult
-from .styles import MARGIN, SPACING, apply_table_style
+from .styles import MARGIN, SPACING, apply_table_style, PALETTE
 
 
 class IterationsTableWidget(QWidget):
@@ -69,7 +69,9 @@ class IterationsTableWidget(QWidget):
 
         subtitle = QLabel("k, крок α, координати x₁, x₂ та значення f(x)", self)
         subtitle.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        subtitle.setStyleSheet("color: #808080; font-size: 9pt;")
+        subtitle.setStyleSheet(
+            f"color: {PALETTE.text_muted}; font-size: 9pt;"
+        )
 
         header_row.addWidget(title)
         header_row.addStretch(1)
