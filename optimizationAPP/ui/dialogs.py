@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
     QTableWidgetItem,
     QDialogButtonBox,
     QHeaderView,   # <-- ДОДАНО
+    QSizePolicy,
 )
 
 from core.results_summary import ResultsSummary
@@ -247,6 +248,7 @@ class AboutDialog(QDialog):
         base_width = 720
         base_height = parent.height() if parent is not None else 640
         self.resize(base_width, base_height)
+        self.setMinimumHeight(base_height)
 
         self._build_ui()
 
@@ -257,9 +259,14 @@ class AboutDialog(QDialog):
 
         left_panel = QFrame(self)
         left_panel.setFrameShape(QFrame.Shape.NoFrame)
+        left_panel.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        left_panel.setMinimumWidth(380)
         left_layout = QVBoxLayout(left_panel)
         left_layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         left_layout.setSpacing(SPACING)
+        left_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         title = QLabel("<b>Мінімізація багатовимірних унімодальних функцій</b>", left_panel)
         title.setWordWrap(True)
@@ -298,6 +305,7 @@ class AboutDialog(QDialog):
         left_layout.addWidget(version)
 
         layout.addWidget(left_panel)
+        layout.setStretch(0, 1)
 
 
 def show_error_dialog(parent: Optional[QWidget], title: str, message: str) -> None:

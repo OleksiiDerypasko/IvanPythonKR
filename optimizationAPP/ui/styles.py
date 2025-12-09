@@ -32,8 +32,8 @@ FONT_SIZE = 10
 @dataclass(frozen=True)
 class AppPalette:
     background: str = "#0f1115"
-    surface: str = "#171a1f"
-    surface_alt: str = "#1f242b"
+    surface: str = "#15181e"
+    surface_alt: str = "#1d222a"
 
     text_main: str = "#e7ebf2"
     text_muted: str = "#9aa4b5"
@@ -70,7 +70,7 @@ def build_app_stylesheet() -> str:
     /* Panels */
     QGroupBox {{
         background-color: {p.surface};
-        border: 1px solid {p.border_soft};
+        border: 1px solid {p.border};
         border-radius: {RADIUS}px;
         margin-top: 14px;
     }}
@@ -129,8 +129,8 @@ def build_app_stylesheet() -> str:
 
     /* Inputs */
     QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
-        background-color: {p.surface};
-        border: 1px solid {p.border_soft};
+        background-color: {p.surface_alt};
+        border: 1px solid {p.border};
         border-radius: {RADIUS}px;
         padding: 6px;
         color: {p.text_main};

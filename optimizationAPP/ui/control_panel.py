@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QDoubleSpinBox,
     QCheckBox,
@@ -247,6 +248,8 @@ class ControlPanelWidget(QWidget):
         # ------------------------------------------------------------------
         # Нижній ряд кнопок
         # ------------------------------------------------------------------
+        main_layout.addSpacing(SPACING)
+
         buttons_row = QHBoxLayout()
         buttons_row.setContentsMargins(0, SPACING, 0, 0)
         buttons_row.setSpacing(SPACING)
@@ -258,13 +261,16 @@ class ControlPanelWidget(QWidget):
         apply_button_secondary(self.button_clear)
         apply_button_secondary(self.button_exit)
 
-        self.button_run.setMinimumWidth(90)
-        self.button_clear.setMinimumWidth(90)
-        self.button_exit.setMinimumWidth(70)
+        button_policy = QSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        for btn in (self.button_run, self.button_clear, self.button_exit):
+            btn.setSizePolicy(button_policy)
+            btn.setMinimumHeight(34)
 
-        buttons_row.addWidget(self.button_run, 1)
-        buttons_row.addWidget(self.button_clear, 1)
-        buttons_row.addWidget(self.button_exit, 1)
+        buttons_row.addWidget(self.button_run)
+        buttons_row.addWidget(self.button_clear)
+        buttons_row.addWidget(self.button_exit)
 
         main_layout.addLayout(buttons_row)
         main_layout.addStretch(1)
