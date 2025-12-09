@@ -19,7 +19,9 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QDialog,
     QVBoxLayout,
+    QHBoxLayout,
     QLabel,
+    QFrame,
     QTableWidget,
     QTableWidgetItem,
     QDialogButtonBox,
@@ -27,7 +29,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.results_summary import ResultsSummary
-from .styles import MARGIN, SPACING, apply_table_style
+from .styles import MARGIN, SPACING, apply_table_style, apply_label_muted
 
 
 # ---------------------------------------------------------------------------
@@ -63,28 +65,7 @@ def show_about(parent: Optional[QWidget]) -> None:
     """
     Показати діалог "Про програму".
     """
-    text = (
-        "<h3>Мінімізація багатовимірних унімодальних функцій</h3>"
-        "<p>Навчальний програмний продукт для дослідження методів мінімізації "
-        "функцій двох змінних:</p>"
-        "<ul>"
-        "<li>Метод Коші (градієнтний спуск)</li>"
-        "<li>Метод Флетчера–Рівза</li>"
-        "<li>Метод Полака–Ріб’єра</li>"
-        "<li>Метод Ньютона</li>"
-        "<li>Метод Нелдера–Міда</li>"
-        "<li>Метод Хука–Дживса</li>"
-        "</ul>"
-        "<p>Застосунок відображає табличний процес мінімізації, графік f(k) "
-        "та траєкторію на contour-графіку цільової функції.</p>"
-    )
-
-    dlg = QMessageBox(parent)
-    dlg.setIcon(QMessageBox.Icon.Information)
-    dlg.setWindowTitle("Про програму")
-    dlg.setTextFormat(Qt.TextFormat.RichText)
-    dlg.setText(text)
-    dlg.setStandardButtons(QMessageBox.StandardButton.Ok)
+    dlg = AboutDialog(parent)
     dlg.exec()
 
 
@@ -253,6 +234,70 @@ def show_summary(parent: Optional[QWidget], summary: ResultsSummary) -> None:
     """
     dlg = SummaryDialog(parent, summary)
     dlg.exec()
+
+
+class AboutDialog(QDialog):
+    """Мінімалістичний діалог "Про програму"."""
+
+    def __init__(self, parent: Optional[QWidget]) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Про програму")
+        self.setModal(True)
+
+        base_width = 720
+        base_height = parent.height() if parent is not None else 640
+        self.resize(base_width, base_height)
+
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        layout.setSpacing(SPACING)
+
+        left_panel = QFrame(self)
+        left_panel.setFrameShape(QFrame.Shape.NoFrame)
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        left_layout.setSpacing(SPACING)
+
+        title = QLabel("<b>Мінімізація багатовимірних унімодальних функцій</b>", left_panel)
+        title.setWordWrap(True)
+        title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+        desc = QLabel(
+            "Навчальний програмний продукт для дослідження методів мінімізації "
+            "функцій двох змінних та візуалізації процесу пошуку мінімуму.",
+            left_panel,
+        )
+        desc.setWordWrap(True)
+        apply_label_muted(desc)
+
+        methods = QLabel(
+            "<p><b>Реалізовані методи:</b></p>"
+            "<ul>"
+            "<li>Метод Коші (градієнтний спуск)</li>"
+            "<li>Метод Флетчера–Рівза</li>"
+            "<li>Метод Полака–Ріб’єра</li>"
+            "<li>Метод Ньютона</li>"
+            "<li>Метод Нелдера–Міда</li>"
+            "<li>Метод Хука–Дживса</li>"
+            "</ul>"
+            "<p>Застосунок показує таблицю ітерацій, графік f(k) та траєкторію на контурних рівнях цільової функції.</p>",
+            left_panel,
+        )
+        methods.setWordWrap(True)
+
+        version = QLabel("Версія: 1.0", left_panel)
+        apply_label_muted(version)
+
+        left_layout.addWidget(title)
+        left_layout.addWidget(desc)
+        left_layout.addWidget(methods)
+        left_layout.addStretch(1)
+        left_layout.addWidget(version)
+
+        layout.addWidget(left_panel)
 
 
 def show_error_dialog(parent: Optional[QWidget], title: str, message: str) -> None:
